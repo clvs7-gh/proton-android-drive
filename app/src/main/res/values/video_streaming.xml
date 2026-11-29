@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_test_app_name">Drive Video Test (unofficial)</string>
+    <string name="video_stream_unavailable">This file could not be streamed. Use the file menu to download it.</string>
+</resources>

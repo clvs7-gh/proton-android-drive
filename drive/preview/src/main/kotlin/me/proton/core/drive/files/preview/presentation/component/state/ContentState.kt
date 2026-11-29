@@ -28,7 +28,11 @@ sealed class ContentState {
     object TooLargeToPreview : ContentState()
     data class Downloading(val progress: Flow<Percentage>?, val thumbnail: ThumbnailVO? = null) : ContentState()
     data class Decrypting(val thumbnail: ThumbnailVO? = null) : ContentState()
-    data class Available(val source: Any, val thumbnailSource: Any? = null) : ContentState()
+    data class Available(
+        val source: Any,
+        val thumbnailSource: Any? = null,
+        val isStreamingVideo: Boolean = false,
+    ) : ContentState()
     sealed class Error : ContentState() {
         data class Retryable(val messageResId: Int, val actionResId: Int, val action: () -> Unit) : Error()
         data class NonRetryable(val message: String?, val messageResId: Int) : Error()

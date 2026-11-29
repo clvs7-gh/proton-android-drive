@@ -23,7 +23,9 @@ import android.content.Context
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Binder
 import android.os.ParcelFileDescriptor
+import android.os.Process
 import android.provider.OpenableColumns
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -34,6 +36,7 @@ import me.proton.core.domain.entity.UserId
 import me.proton.core.drive.base.domain.log.LogTag
 import me.proton.core.drive.documentsprovider.domain.entity.DocumentId
 import me.proton.core.drive.documentsprovider.domain.usecase.OpenDocument
+import me.proton.core.drive.documentsprovider.domain.usecase.OpenStreamingVideo
 import me.proton.core.drive.documentsprovider.domain.usecase.WithDriveLinkFile
 import me.proton.core.drive.link.domain.entity.FileId
 import me.proton.core.drive.share.domain.entity.ShareId
@@ -83,8 +86,19 @@ class DriveFileProvider : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int =
         throw UnsupportedOperationException()
 
-    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor = runBlocking {
-        injections.openDocument(uri.toDocumentId(), mode, null)
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        val streaming = uri.getQueryParameter(OpenStreamingVideo.StreamQueryParameter) == "1"
+        if (streaming && Binder.getCallingUid() != Process.myUid()) {
+            throw SecurityException("Streaming is available only to the Drive preview")
+        }
+        return runBlocking {
+            val documentId = uri.toDocumentId()
+            if (streaming) {
+                injections.openStreamingVideo(documentId, mode)
+            } else {
+                injections.openDocument(documentId, mode, null)
+            }
+        }
     }
 
     companion object {
@@ -109,5 +123,6 @@ class DriveFileProvider : ContentProvider() {
     interface HiltEntryPoint {
         val withDriveLinkFile: WithDriveLinkFile
         val openDocument: OpenDocument
+        val openStreamingVideo: OpenStreamingVideo
     }
 }

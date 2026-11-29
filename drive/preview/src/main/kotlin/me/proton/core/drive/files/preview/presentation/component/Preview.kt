@@ -348,6 +348,7 @@ fun PreviewContent(
                     userScrollEnabled,
                     modifier = bottomButtonSpace,
                     markdownImages = markdownImages,
+                    isStreamingVideo = (contentStateLocal as? ContentState.Available)?.isStreamingVideo == true,
                 )
             } else {
                 if (contentStateLocal is ContentState.Available) {
@@ -367,6 +368,7 @@ fun PreviewContent(
                         userScrollEnabled = userScrollEnabled,
                         modifier = bottomButtonSpace,
                         markdownImages = markdownImages,
+                        isStreamingVideo = contentStateLocal.isStreamingVideo,
                     )
                 } else {
                     Deferred {
@@ -452,6 +454,7 @@ fun PreviewContent(
     topBarHeight: Dp,
     isFocused: Boolean,
     userScrollEnabled: MutableState<Boolean>,
+    isStreamingVideo: Boolean = false,
     modifier: Modifier = Modifier,
     transformationState : TransformationState = rememberTransformationState(),
     onDoubleTap : () -> Unit = { transformationState.scale = 2F },
@@ -508,6 +511,8 @@ fun PreviewContent(
             play = isFocused,
             mediaControllerVisibility = viewEvent.mediaControllerVisibility,
             onRenderSucceeded = viewEvent.onRenderSucceeded,
+            onRenderFailed = viewEvent.onRenderFailed,
+            isStreamingVideo = isStreamingVideo,
         )
         PreviewComposable.Pdf -> PdfPreview(
             uri = requireIsInstance(source),

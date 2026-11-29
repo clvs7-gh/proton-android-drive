@@ -37,6 +37,7 @@ class MediaPreviewViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
 ) : ViewModel(), UserViewModel by UserViewModel(savedStateHandle) {
     private var playerPair: Pair<Uri, ExoPlayer>? = null
+    private var streamingPlayback: StreamingPlayback? = null
 
     fun getPlayer(uri: Uri): ExoPlayer =
         playerPair
@@ -52,6 +53,37 @@ class MediaPreviewViewModel @Inject constructor(
                 }
             }
 
+    fun getStreamingPlayer(uri: Uri): ExoPlayer {
+        streamingPlayback?.let { playback ->
+            if (playback.uri == uri) return playback.player
+            releaseStreamingPlayer(playback.player)
+        }
+        return ExoPlayer.Builder(appContext).build().also { player ->
+            streamingPlayback = StreamingPlayback(uri, player)
+            preparePlayer(player, uri)
+        }
+    }
+
+    fun setStreamingPlayerFocused(player: ExoPlayer, focused: Boolean) {
+        val playback = streamingPlayback?.takeIf { it.player === player } ?: return
+        if (playback.focused == focused) return
+
+        playback.focused = focused
+        if (focused) {
+            player.playWhenReady = playback.playOnFocus
+        } else {
+            playback.playOnFocus = player.playWhenReady
+            player.pause()
+        }
+    }
+
+    fun releaseStreamingPlayer(player: ExoPlayer) {
+        if (streamingPlayback?.player === player) {
+            streamingPlayback = null
+            player.release()
+        }
+    }
+
     private fun preparePlayer(player: ExoPlayer, uri: Uri) {
         viewModelScope.launch {
             player.setMediaItem(MediaItem.fromUri(uri))
@@ -65,9 +97,15 @@ class MediaPreviewViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
+        streamingPlayback?.player?.let(::releaseStreamingPlayer)
         playerPair?.second?.let { player ->
             releasePlayer(player)
             playerPair = null
         }
+    }
+
+    private class StreamingPlayback(val uri: Uri, val player: ExoPlayer) {
+        var focused = false
+        var playOnFocus = true
     }
 }

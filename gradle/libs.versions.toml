@@ -47,7 +47,8 @@ dagger = "2.60.1"
 # Drive
 # Rust crypto build of the SDK: keep the "-rust" suffix on bumps (a plain version is Go;
 # app/build.gradle.kts fails the build on it).
-drive-sdk = "0.34.0-rust"
+# clvs7-gh/proton-sdk@6131154f209157451ded772b88caf523768912be
+drive-sdk = "0.34.0-video-test-rust"
 # Desugar
 desugar = "2.0.4"
 # Github

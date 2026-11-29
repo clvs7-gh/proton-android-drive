@@ -18,6 +18,7 @@
 package me.proton.core.drive.files.preview.presentation.component
 
 import android.net.Uri
+import androidx.activity.compose.LocalActivity
 import androidx.annotation.OptIn
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -30,6 +31,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -38,6 +40,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -56,15 +59,40 @@ fun MediaPreview(
     play: Boolean = true,
     mediaControllerVisibility: (Boolean) -> Unit = {},
     onRenderSucceeded: (Any) -> Unit = {},
+    onRenderFailed: (Throwable, Any) -> Unit = { _, _ -> },
+    isStreamingVideo: Boolean = false,
 ) {
     val viewModel = hiltViewModel<MediaPreviewViewModel>()
+    val player = if (isStreamingVideo) {
+        val activity = LocalActivity.current
+        val streamingPlayer = viewModel.getStreamingPlayer(uri)
+        DisposableEffect(streamingPlayer, activity) {
+            onDispose {
+                if (activity?.isChangingConfigurations != true) {
+                    viewModel.releaseStreamingPlayer(streamingPlayer)
+                }
+            }
+        }
+        streamingPlayer
+    } else {
+        viewModel.getPlayer(uri)
+    }
     MediaPreview(
-        player = viewModel.getPlayer(uri),
+        player = player,
         isFullScreen = isFullScreen,
         modifier = modifier,
         play = play,
         mediaControllerVisibility = mediaControllerVisibility,
         onRenderSucceeded = { onRenderSucceeded(uri) },
+        onRenderFailed = { if (isStreamingVideo) onRenderFailed(it, uri) },
+        isStreamingVideo = isStreamingVideo,
+        onFocusChanged = { focused ->
+            if (isStreamingVideo) {
+                viewModel.setStreamingPlayerFocused(player, focused)
+            } else {
+                player.playWhenReady = focused
+            }
+        },
     )
 }
 
@@ -77,17 +105,27 @@ fun MediaPreview(
     play: Boolean = true,
     mediaControllerVisibility: (Boolean) -> Unit = {},
     onRenderSucceeded: () -> Unit,
+    onRenderFailed: (Throwable) -> Unit = {},
+    isStreamingVideo: Boolean = false,
+    onFocusChanged: (Boolean) -> Unit = { player.playWhenReady = it },
 ) {
+    val renderSucceeded by rememberUpdatedState(onRenderSucceeded)
+    val renderFailed by rememberUpdatedState(onRenderFailed)
     val listener = remember {
         object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 super.onRenderedFirstFrame()
-                onRenderSucceeded()
+                renderSucceeded()
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                renderFailed(error)
             }
         }
     }
-    DisposableEffect(player) {
+    DisposableEffect(player, listener) {
         player.addListener(listener)
+        player.playerError?.let(listener::onPlayerError)
         onDispose { player.removeListener(listener) }
     }
     val backgroundColor by animateColorAsState(
@@ -107,9 +145,10 @@ fun MediaPreview(
         contentAlignment = Alignment.Center
     ) {
         val lifecycleOwner = LocalLifecycleOwner.current
-        DisposableEffect(lifecycleOwner) {
+        val activity = LocalActivity.current
+        DisposableEffect(lifecycleOwner, activity, player) {
             val lifecycleObserver = LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_STOP) {
+                if (event == Lifecycle.Event.ON_STOP && (!isStreamingVideo || activity?.isChangingConfigurations != true)) {
                     player.playWhenReady = false
                 }
             }
@@ -119,12 +158,11 @@ fun MediaPreview(
                 lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
             }
         }
-        LaunchedEffect(play) {
-            player.playWhenReady = play
+        LaunchedEffect(play, player) {
+            onFocusChanged(play)
         }
         AndroidView(factory = { context ->
             PlayerView(context).also { playerView ->
-                playerView.player = player
                 playerView.hideController()
                 playerView.setControllerVisibilityListener(
                     PlayerView.ControllerVisibilityListener {
@@ -132,6 +170,11 @@ fun MediaPreview(
                     }
                 )
             }
+        }, onRelease = { it.player = null }, update = { playerView ->
+            playerView.setShowBuffering(
+                if (isStreamingVideo) PlayerView.SHOW_BUFFERING_ALWAYS else PlayerView.SHOW_BUFFERING_NEVER
+            )
+            playerView.player = player
         })
     }
 }

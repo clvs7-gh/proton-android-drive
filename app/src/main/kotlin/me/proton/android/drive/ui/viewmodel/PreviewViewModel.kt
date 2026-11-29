@@ -55,9 +55,11 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.proton.android.drive.BuildConfig
+import me.proton.android.drive.R
 import me.proton.android.drive.extension.getDefaultMessage
 import me.proton.android.drive.extension.log
 import me.proton.android.drive.ui.effect.PreviewEffect
@@ -98,6 +100,8 @@ import me.proton.core.drive.base.presentation.extension.require
 import me.proton.core.drive.base.presentation.viewmodel.UserViewModel
 import me.proton.core.drive.documentsprovider.domain.usecase.ExportToDownload
 import me.proton.core.drive.documentsprovider.domain.usecase.GetDocumentUri
+import me.proton.core.drive.documentsprovider.domain.usecase.GetFileUri
+import me.proton.core.drive.documentsprovider.domain.usecase.OpenStreamingVideo
 import me.proton.core.drive.drivelink.crypto.domain.usecase.GetDecryptedDriveLink
 import me.proton.core.drive.drivelink.crypto.domain.usecase.GetSessionForkProtonDocumentUriString
 import me.proton.core.drive.drivelink.domain.entity.DriveLink
@@ -124,6 +128,7 @@ import me.proton.core.drive.files.preview.presentation.component.state.OpenWithD
 import me.proton.core.drive.files.preview.presentation.component.state.PreviewContentState
 import me.proton.core.drive.files.preview.presentation.component.state.PreviewViewState
 import me.proton.core.drive.files.preview.presentation.component.toComposable
+import me.proton.core.drive.volume.domain.entity.Volume
 import me.proton.core.drive.link.domain.entity.AlbumId
 import me.proton.core.drive.link.domain.entity.FileId
 import me.proton.core.drive.link.domain.entity.FolderId
@@ -165,6 +170,7 @@ class PreviewViewModel @Inject constructor(
     getDecryptedDriveLink: GetDecryptedDriveLink,
     private val getFile: GetFile,
     private val getDocumentUri: GetDocumentUri,
+    private val getFileUri: GetFileUri,
     private val getSessionForkProtonDocumentUriString: GetSessionForkProtonDocumentUriString,
     private val openProtonDocumentInBrowser: OpenProtonDocumentInBrowser,
     private val exportToDownload: ExportToDownload,
@@ -565,6 +571,24 @@ class PreviewViewModel @Inject constructor(
                 size > configurationProvider.maxTextPreviewSize
             ) {
                 flowOf(ContentState.TooLargeToPreview)
+            } else if (mimeType.toFileTypeCategory() == FileTypeCategory.Video &&
+                volumeType == Volume.Type.REGULAR && !isMarkedAsOffline && !isAnyAncestorMarkedAsOffline
+            ) {
+                val streamUri = getFileUri(userId, id).buildUpon()
+                    .appendQueryParameter(OpenStreamingVideo.StreamQueryParameter, "1")
+                    .build()
+                combine(trigger, renderFailed) { selected, failure ->
+                    when {
+                        selected.fileId != id -> ContentState.Decrypting(photoThumbnailSource)
+                        failure?.second == streamUri -> ContentState.Error.Retryable(
+                            messageResId = R.string.video_stream_unavailable,
+                            actionResId = I18N.string.common_retry,
+                        ) {
+                            renderFailed.update { it?.takeUnless { (_, source) -> source == streamUri } }
+                        }
+                        else -> ContentState.Available(streamUri, photoThumbnailSource, isStreamingVideo = true)
+                    }
+                }
             } else if (isProtonDocument || isProtonSpreadsheet) {
                 trigger.map {
                     getProtonDocumentUriString(this@getContentStateFlow, it.retry)

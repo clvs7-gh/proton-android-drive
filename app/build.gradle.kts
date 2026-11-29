@@ -190,14 +190,12 @@ android {
         ndk {
             abiFilters += listOf(
                 // x86 will never be supported by drive SDK
-                "x86_64",
-                "armeabi-v7a",
                 "arm64-v8a",
             )
         }
         androidLocales(Config.resourceConfigurations)
 
-        buildConfigField("String", "APP_VERSION_HEADER", "\"android-drive@$versionName\"")
+        buildConfigField("String", "APP_VERSION_HEADER", "\"external-drive-video_test@$versionName-alpha\"")
         buildConfigField("String", "FLAVOR_DEVELOPMENT", "\"dev\"")
         buildConfigField("String", "FLAVOR_ALPHA", "\"alpha\"")
         buildConfigField("String", "FLAVOR_BETA", "\"beta\"")
@@ -257,7 +255,9 @@ android {
             androidLocales(Config.incubatingResourceConfigurations)
         }
         create("beta")
-        create("prod")
+        create("prod") {
+            applicationIdSuffix = ".videotest"
+        }
     }
 
     buildFeatures {

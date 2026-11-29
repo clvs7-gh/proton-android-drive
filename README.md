@@ -8,6 +8,18 @@ The code and data files in this distribution are licensed under the terms of the
 
 See [LICENSE](LICENSE) file
 
+## Modifications
+
+Modified 2026-12-17 for the unofficial Drive Video Test build. This branch adds seekable video streaming to the Android preview, a buffering indicator, and playback retention across rotation.
+
+This build uses the modified Android SDK in [proton-sdk](https://github.com/clvs7-gh/proton-sdk/tree/6131154f209157451ded772b88caf523768912be) as `me.proton.drive:sdk:0.34.0-video-test-rust`.
+
+For the arm64 video build, check out the linked SDK commit alongside this repository in `../proton-sdk`. Build the modified native Drive library and stage it with the matching Rust crypto library in `../proton-sdk/client/cs/bin/arm64-v8a/` before running Gradle.
+
+```sh
+ABIS=arm64-v8a VERSION=0.34.0-video-test-rust ./gradlew -PdriveSdkAbis=arm64-v8a -Pme.proton.drive.sdk.path=../proton-sdk/incubating/client/kt assembleProdDebug
+```
+
 ## Setup
 
 The most straightforward way to build and run this application is to:
